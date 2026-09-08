@@ -1,8 +1,8 @@
 # SandScout
 
-SandScout is a framework to extract, decompile, formally model, and analyze iOS sandbox profiles as logic-based programs. We use our Prolog-based queries to evaluate file-based security properties of the container sandbox profile for iOS 9.0.2 and discover seven classes of exploitable vulnerabilities.
+SandScout is a framework to extract, decompile, formally model, and analyze iOS sandbox profiles as logic-based programs. The authors used Prolog-based queries to evaluate file-based security properties of the container sandbox profile for iOS 9.0.2 and discovered seven classes of exploitable vulnerabilities.
 
-The [SandScout paper](https://dl.acm.org/doi/10.1145/2976749.2978336) (`SandScout: Automatic Detection of Flaws in iOS Sandbox Profiles`), presented at ACM CCS 2016, details the architecture and implementation of SandScout and our findings.
+The [SandScout paper](https://dl.acm.org/doi/10.1145/2976749.2978336) (`SandScout: Automatic Detection of Flaws in iOS Sandbox Profiles`), presented at ACM CCS 2016, details the architecture and implementation of SandScout and their findings.
 
 SandScout is open source software released under the 3-clause BSD license.
 
@@ -14,34 +14,73 @@ Authors:
   * William Enck, North Carolina State University
   * Ahmad-Reza Sadeghi, Technische Universitat Darmstadt
 
-Please note that this repo represents the SandScout project as of 2016 when the SandScout paper was published. A more up to date and powerful version can be found in the iOracle repo.
+# Haskell Rewrite
 
-## Project files
+This is a Haskell rewrite of the original Python/Prolog project. It parses SBPL profiles, flattens the rules into Prolog facts (for testing), and runs the security queries natively.
 
-This is a short explanation of each file you might find in this directory.
+Rewrite authors:
+  * Ahmad Arnaoute, University POLITEHNICA of Bucharest
+  * Petre-Luca Mirea-Bulubașa, University POLITEHNICA of Bucharest
 
-`test-cases/*.sb`: Files ending in `.sb` are sandbox profiles. The container profile we have been using for testing is from iOS 9.0.2. As of 5/14/16, we had to manually remove a line because of a bug in SandBlaster. This should get fixed soon.
+## Build
 
-`convertToProlog.sh`: This is our main shell script.  It runs other scripts to convert SBPL to Prolog and output our query results. Usage:
+To run from source:
 
+```sh
+cabal run -- <flags> # see usage for flags
 ```
-convertToProlog.sh <SBPL Profile> <outputFileForPLFacts> <PLRulesToUse> <outputFileForFactsAndRules>
+
+To build a binary locally:
+
+```sh
+cabal install --install-method=copy --installdir=./dist
 ```
 
-facts.pl: This is a prolog database of all facts output by our SBPL to Prolog compiler, `smartPly.py`.
-
-`rules.pl`: These prolog rules act sort of like functions which help us make queries. Our queries are defined in this file, but they are called by `script.pl`.
-
-`factsAndRules.pl`: Concatenation of `facts.pl` and `rules.pl` which is used to process queries.
-
-`script.pl`: This is a script which loads libraries and databases into Prolog and calls our queries.
-
-`smartPly.py`: This Python script uses the `ply` library which provides `lex` and `yacc` for Python. This is the script that tokenizes and parses SBPL. It also outputs the Prolog facts.
+To put the binary in another directory change `--installdir` to your desired path.
 
 ## Usage
 
-You should be able to run the whole system by using the following example command:
+```sh
+sandscout [MODE] <profile.sb>
+```
+
+| Flag | Description |
+|---|---|
+| *(none)* | Run all queries (default) |
+| `--query [1-4]` | Run analysis queries (or a specific one) |
+| `--json [1-4]` | Same, but output as JSON |
+| `--prolog-facts` | Emit flattened Prolog facts |
+| `--ast` | Print the parsed rule AST |
+| `--help` | Show help |
+
+## Queries
+
+1. `file-write*` rules without container sandbox, where all capabilities are third-party
+2. `file-read*` rules without container sandbox or any capabilities
+3. Overlapping read/write rules without container sandbox or capabilities
+4. `file-read*` rules accessing `/private/var/mobile/` without container sandbox or capabilities
+
+## Tests
+
+```sh
+cabal test
+```
+
+Compares parser + emitter output against `.pl` files in `test/test-cases/`, and query output against reference files in `test/outputFromQueries/`.
+
+## Project Structure
 
 ```
-./convertToProlog.sh containerManualPruning.sb facts.pl rules.pl factsAndRules.pl
+app/Main.hs          CLI entry point
+src/
+  Types.hs           AST types (Rule, Filter, FlatRule, FlatFilter)
+  Parser.hs          Megaparsec parser for SBPL
+  PrologEmitter.hs   Flattens rules (require-all/any/not)
+  Render.hs          Text rendering for flat filters (quoted/unquoted modes)
+  Analyze.hs         Security queries 1-4
+  JsonEmitter.hs     JSON output
+test/
+  Spec.hs            Test suite
+  test-cases/        .sb input + .pl output pairs
+  outputFromQueries/ Expected query output for containerBetterGraphProcess.sb
 ```
